@@ -17,6 +17,7 @@ function fake(over: Partial<Deps> = {}) {
     err: (l) => { err.push(l); },
     interactive: true,
     nodeVersion: 'v24.1.0',
+    color: false,
     ...over,
   };
   return { deps, calls, out, err };
@@ -90,6 +91,21 @@ describe('npx scintle', () => {
     const f = fake({ nodeVersion: 'v22.12.0' });
     expect(await main(['install', '-y'], f.deps)).toBe(1);
     expect(f.calls).toEqual([]);
+  });
+
+  it('ends with the next steps, and colour changes only the styling', async () => {
+    const plain = fake();
+    await main(['install', '-y'], plain.deps);
+    const text = plain.out.join('\n');
+    expect(text).toContain('Scintle is installed');
+    expect(text).toContain('/scintle');
+    expect(text).not.toContain('\x1b[');
+
+    const colored = fake({ color: true });
+    await main(['install', '-y'], colored.deps);
+    const stripped = colored.out.join('\n').replace(/\x1b\[[\d;]*m/g, '');
+    expect(colored.out.join('\n')).toContain('\x1b[');
+    expect(stripped).toBe(text);
   });
 
   it('passes on the installer\'s exit code', async () => {
