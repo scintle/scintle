@@ -3,6 +3,21 @@ title: Changelog
 description: What changed in each Scintle release.
 ---
 
+## 0.1.10
+
+**Security.** Fixes for six findings reported privately by [crenshawdev](https://github.com/crenshawdev) (GHSA-632g-22hp-9g2q). Thank you.
+
+- `/scintle:plan` can only run its own brief command, and only you can start it; Claude can't run it on its own. The brief is handed to Claude as a record to read, not instructions to follow.
+- Links inside a folder you added are skipped, so a link can't make Scintle read a file outside that folder or stop the server from starting.
+- A whole document is redacted before it's shortened, so a cut can't leave part of a private key behind. Redaction also catches quoted keys such as `"password": "…"` and `.netrc` passwords, and runs again once over text stored earlier.
+- The board opens with a one-time link and a session that ends when the server stops, instead of a lasting token. Hooks, `/scintle` and the companion check that the server they reach is Scintle's before sending anything.
+- The board refuses requests from other pages on your machine, even ones served from another `127.0.0.1` port.
+- Model calls run in a folder inside Scintle's own data folder, not in the shared temp folder.
+
+**Also:**
+- `npx scintle install` shows clear next steps after installing, and Ctrl+D at its question means no.
+- The "where you left off" line cuts a long quote at a word, with an ellipsis.
+
 ## 0.1.9
 
 - The README has its own Usage section.
