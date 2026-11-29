@@ -1,7 +1,9 @@
 /** Model-call accounting and the purge that keeps Scintle from becoming a transcript archive (D5). */
 
 import { existsSync } from 'node:fs';
-import type { Db } from './db.ts';
+import { REDACT_VERSION } from '../lib/redact.ts';
+import { redactFully } from '../lib/text.ts';
+import { transact, type Db } from './db.ts';
 
 export const DAILY_CALL_CAP = Number(process.env['SCINTLE_DAILY_CALLS'] ?? 200);
 
@@ -65,4 +67,23 @@ export function setCompanion(db: Db, on: boolean): void {
 /** "Only new sessions": treat everything already on disk as read, so no backfill is spent. */
 export function skipHistory(db: Db): void {
   db.exec('UPDATE sessions SET turns_extracted = (SELECT COALESCE(MAX(seq), -1) FROM turns WHERE turns.session_id = sessions.id)');
+}
+
+/** When redaction learns a new shape, run it over what was stored under the old rules, once per version. */
+export function reRedact(db: Db): number {
+  const row = db.prepare("SELECT value FROM meta WHERE key = 'redact_version'").get() as { value: number } | undefined;
+  if ((row?.value ?? 1) >= REDACT_VERSION) return 0;
+  let changed = 0;
+  transact(db, () => {
+    for (const [table, col] of [['turns', 'text'], ['events', 'quote'], ['events', 'excerpt']] as const) {
+      const rows = db.prepare(`SELECT rowid AS id, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL`).all() as { id: number; v: string }[];
+      const put = db.prepare(`UPDATE ${table} SET ${col} = ? WHERE rowid = ?`);
+      for (const r of rows) {
+        const next = redactFully(r.v);
+        if (next !== r.v) { put.run(next, r.id); changed++; }
+      }
+    }
+    db.prepare("INSERT INTO meta (key, value) VALUES ('redact_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(REDACT_VERSION);
+  });
+  return changed;
 }

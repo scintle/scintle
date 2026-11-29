@@ -33,7 +33,8 @@ test.afterAll(() => {
 });
 
 async function open(page: Page): Promise<void> {
-  await page.goto(`${base}/?t=${token}`);
+  const { code } = (await api('/api/open-code')) as { code: string };
+  await page.goto(`${base}/?c=${code}`);
   // Lineage is the default page; these flows start on the Board.
   await page.getByRole('navigation', { name: 'Page' }).getByRole('button', { name: 'Board' }).click();
   await expect(page.locator('.card').first()).toBeVisible();

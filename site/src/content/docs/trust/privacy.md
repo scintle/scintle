@@ -20,7 +20,7 @@ A folder at `~/.local/share/scintle` (or `$XDG_DATA_HOME/scintle`), readable onl
 
 Beside it: the logos drawn for your ideas, research reports you asked for, the server's log, and the usage-sharing setting.
 
-**Redaction happens before anything is stored or sent.** It removes provider API keys and tokens, private keys, JWTs, bearer tokens, secret-named assignments (`DB_PASSWORD=…`), credentials in URLs, email addresses and your username in paths. It never guesses from randomness alone, so commit hashes and IDs survive as evidence. It's tested against a synthetic history full of secrets on every change.
+**Redaction happens before anything is stored or sent.** It removes provider API keys and tokens, private keys, JWTs, bearer tokens, secret-named assignments (`DB_PASSWORD=…`, `"password": "…"`), credentials in URLs, email addresses and your username in paths. It never guesses from randomness alone, so commit hashes and IDs survive as evidence. It's tested against a synthetic history full of secrets on every change.
 
 ## What it sends
 
@@ -37,7 +37,7 @@ Beside it: the logos drawn for your ideas, research reports you asked for, the s
   2. Reading the pages that search returned, and only those sites. This call isn't told your idea.
   3. Writing the report, with no tools at all.
 - **An anonymous daily count, only if you said yes.** Off by default. See [Telemetry](/scintle/trust/telemetry/).
-- **Nothing else.** The board is served from `127.0.0.1` and needs a token to open; nothing on it loads from the internet.
+- **Nothing else.** The board is served from `127.0.0.1`. It opens with a one-time link from `/scintle`, refuses requests from other pages, and nothing on it loads from the internet.
 
 ## This website
 

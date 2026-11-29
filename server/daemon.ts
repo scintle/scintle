@@ -1,9 +1,11 @@
 /** Find, start and stop scintled. Used by hooks and slash commands; never throws to its caller. */
 
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { dataDir } from './lib/config.ts';
+import { healthProof } from './lib/proof.ts';
 
 type Running = { pid: number; port: number; url: string; token: string };
 
@@ -15,23 +17,73 @@ function info(): { pid: number; port: number } | undefined {
   }
 }
 
-async function healthy(port: number): Promise<boolean> {
+/**
+ * Who answers on the port, proven without sending the token to whatever listens there. 'old' is a Scintle from
+ * before 0.1.10, which refuses `/health?n=` with a 401 and can't give the proof.
+ */
+async function probe(port: number, token: string): Promise<'ours' | 'old' | 'none'> {
+  const nonce = randomBytes(16).toString('hex');
   try {
-    const r = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(500) });
-    return r.ok;
+    const r = await fetch(`http://127.0.0.1:${port}/health?n=${nonce}`, { signal: AbortSignal.timeout(500) });
+    if (r.status === 401) return 'old';
+    if (!r.ok) return 'none';
+    return ((await r.json()) as { proof?: string }).proof === healthProof(nonce, token) ? 'ours' : 'none';
   } catch {
-    return false;
+    return 'none';
   }
 }
 
-function token(): string {
-  return readFileSync(join(dataDir(), 'token'), 'utf8').trim();
+/**
+ * Stops a pre-0.1.10 server found on the recorded port with the recorded pid (server.json sits in our 0700
+ * folder), so an update doesn't leave two servers on one database. A slow or unknown listener is left alone.
+ */
+async function retireOld(s: { pid: number; port: number }): Promise<void> {
+  try {
+    const r = await fetch(`http://127.0.0.1:${s.port}/health`, { signal: AbortSignal.timeout(500) });
+    if (!r.ok || ((await r.json()) as { pid?: number }).pid !== s.pid) return;
+    process.kill(s.pid, 'SIGTERM');
+  } catch {
+    return;
+  }
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      process.kill(s.pid, 0);
+    } catch {
+      return;
+    }
+  }
+}
+
+function token(): string | undefined {
+  try {
+    return readFileSync(join(dataDir(), 'token'), 'utf8').trim();
+  } catch {
+    return undefined;
+  }
 }
 
 export async function running(): Promise<Running | undefined> {
   const s = info();
-  if (s === undefined || !(await healthy(s.port))) return undefined;
-  return { ...s, url: `http://127.0.0.1:${s.port}`, token: token() };
+  const t = token();
+  if (s === undefined || t === undefined) return undefined;
+  const who = await probe(s.port, t);
+  if (who === 'old') await retireOld(s);
+  if (who !== 'ours') return undefined;
+  return { ...s, url: `http://127.0.0.1:${s.port}`, token: t };
+}
+
+/** A board link that works once, so the token never goes into a process's arguments. */
+export async function boardLink(s: Running): Promise<string | undefined> {
+  try {
+    const r = await fetch(`${s.url}/api/open-code`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-scintle-token': s.token }, body: '{}', signal: AbortSignal.timeout(2000),
+    });
+    const { code } = (await r.json()) as { code?: string };
+    return code ? `${s.url}/?c=${code}` : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function start(): void {

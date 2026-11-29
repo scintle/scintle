@@ -5,7 +5,7 @@ import { redactFully } from './lib/text.ts';
 import type { Db } from './store/db.ts';
 import { recordCall } from './store/upkeep.ts';
 
-const SCHEMA = {
+export const SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['kind', 'idea', 'text'],

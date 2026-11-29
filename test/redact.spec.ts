@@ -240,6 +240,25 @@ describe('redact: a provider prefix must start a token', () => {
   });
 });
 
+describe('redact: config-file shapes (GHSA-632g-22hp-9g2q)', () => {
+  it('removes values under quoted secret keys, and .netrc passwords', () => {
+    for (const [input, secret] of [
+      ['"password": "hunter2secret"', 'hunter2secret'],
+      ["'api_key': 'abc123456789'", 'abc123456789'],
+      ['{"auths":{"ghcr.io":{"auth":"Ym9iOmh1bnRlcjJzZWNyZXQ="}}}', 'Ym9iOmh1bnRlcjJzZWNyZXQ='],
+      ['machine api.example.com login bob password hunter2secret', 'hunter2secret'],
+    ] as const) {
+      expect(redact(input).text).not.toContain(secret);
+    }
+  });
+
+  it('leaves prose about passwords and auth alone', () => {
+    for (const t of ['we talked about the "auth" flow and it is fine', 'reset your password from the settings page']) {
+      expect(redact(t).text).toBe(t);
+    }
+  });
+});
+
 describe('the redactor version follows its rules', () => {
   // A rebuilt packet compares this version with the one recorded at the send (src/judge/sent.ts).
   it('is bumped whenever RULES change: update both values together', async () => {
@@ -249,8 +268,37 @@ describe('the redactor version follows its rules', () => {
     const s = readFileSync('server/lib/redact.ts', 'utf8');
     const rules = s.slice(s.indexOf('const RULES'), s.indexOf('\n];', s.indexOf('const RULES')));
     expect({ version: REDACT_VERSION, rules: createHash('sha256').update(rules).digest('hex') }).toEqual({
-      version: 1,
-      rules: '41e1ba54a4d5ad51f2819fd80da6232b22ac5c2101de8572d6da8e8bfaea29b0',
+      version: 2,
+      rules: '044502e2a55f6664a59335da79915eef5054a0a6a1a6bdc3af802256840f7bea',
     });
+  });
+});
+
+describe('text stored under older rules', () => {
+  it('is redacted again once when the rules change', async () => {
+    const { openDb } = await import('../server/store/db.ts');
+    const { reRedact } = await import('../server/store/upkeep.ts');
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO sessions (id, harness, parser, parser_match, transcript_path) VALUES ('s', 'claude-code', 'p', 'exact', '/x')").run();
+    db.prepare("INSERT INTO turns (session_id, seq, ts, role, text, files_written) VALUES ('s', 0, '2026-11-01T00:00:00Z', 'user', ?, '[]')").run('config: {"password": "hunter2secret"}');
+    expect(reRedact(db)).toBe(1);
+    expect((db.prepare('SELECT text FROM turns').get() as { text: string }).text).not.toContain('hunter2secret');
+    expect(reRedact(db)).toBe(0);
+  });
+});
+
+describe("Scintle's own prompts pass the send check", () => {
+  // callModel refuses any prompt redaction would change; a rule that matched these would stop every call of that kind.
+  it('leaves every schema and fixed prompt unchanged', async () => {
+    const ask = await import('../server/ask.ts');
+    const logo = await import('../server/jobs/logo.ts');
+    const research = await import('../server/jobs/research.ts');
+    const prompt = await import('../server/extract/prompt.ts');
+    const { EXTRACTION_SCHEMA } = await import('../server/extract/schema.ts');
+    const fixed = [
+      ...[ask.SCHEMA, logo.SCHEMA, research.SEARCH_SCHEMA, research.READ_SCHEMA, research.WRITE_SCHEMA, EXTRACTION_SCHEMA].map((s) => JSON.stringify(s)),
+      research.SEARCH_ASK, research.READ_ASK, research.WRITE_ASK, prompt.RULES, prompt.EXAMPLES,
+    ];
+    for (const text of fixed) expect(redact(text).text).toBe(text);
   });
 });

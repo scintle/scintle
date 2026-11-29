@@ -4,7 +4,7 @@ import { redactFully } from '../lib/text.ts';
 import type { Db } from '../store/db.ts';
 import { forPrompt, type SegTurn } from './segment.ts';
 
-const RULES = `You maintain an idea ledger for one builder. You read a slice of their conversation with a coding
+export const RULES = `You maintain an idea ledger for one builder. You read a slice of their conversation with a coding
 assistant and record what happened to their IDEAS: product, project or research ideas they are weighing
 or pursuing. Not tasks, bugs, chores, tool questions or small talk. Most slices contain no idea events;
 returning nothing is a good answer.
@@ -55,7 +55,7 @@ Evidence:
 - confidence 0-1: how sure you are of the event type and the idea it belongs to.
 - question: at most one, only when a merge is proposed or you cannot tell a pivot from a narrowing; else null.`;
 
-const EXAMPLES = `Example A. Existing I-003 "Doc drift checker" (problem: teams' docs go stale). Builder: "let's only do
+export const EXAMPLES = `Example A. Existing I-003 "Doc drift checker" (problem: teams' docs go stale). Builder: "let's only do
 this for API reference docs at small startups". → events: narrowed on I-003 {problem: "small startups' API
 reference docs go stale"}.
 

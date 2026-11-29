@@ -103,6 +103,7 @@ const ago = (ts: string, now = Date.now()): string => {
   const d = Math.floor((now - Date.parse(ts)) / DAY)
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 30 ? `${d} days ago` : d < 365 ? `${Math.floor(d / 30)} mo ago` : `${Math.floor(d / 365)} yr ago`
 }
+const IDEA_ID = /^I-\d{1,6}$/
 const matches = (i: PickIdea, q: string): boolean => {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const hay = `${i.id} ${i.title} ${i.problem}`.toLowerCase()
@@ -112,7 +113,8 @@ const matches = (i: PickIdea, q: string): boolean => {
 /** Closes the picker and plans the chosen idea in this session, as if the person had typed the command. */
 async function planPicked($: EngineInterface, id: string): Promise<void> {
   await $.ui.close({ id: PICKER })
-  await $.command.run({ command: 'scintle:plan', args: id })
+  // The command's shell line takes its argument as written, so only an ID ever goes in.
+  if (IDEA_ID.test(id)) await $.command.run({ command: 'scintle:plan', args: id })
 }
 
 const facts = atom({ plugin: 'scintle', key: 'facts' } as const, {} as Record<string, Fact[]>)
@@ -199,7 +201,10 @@ function factOf(c: IdeaCard, now = Date.now()): Fact {
 /** Opens the board on one idea in the person's browser; with `event`, scrolled to that moment on its timeline. */
 async function openBoard($: EngineInterface, id: string, event?: number): Promise<void> {
   if (base === null && !(await connect($))) { $.ui.toast(`${MARK} isn't running. Start it with /scintle.`); return }
-  const url = `http://127.0.0.1:${port}/?t=${token}#idea=${id}${event === undefined ? '' : `&event=${event}`}`
+  // A one-time code, so the token never lands in a process's arguments.
+  const code = (await call($, '/api/open-code', {}) as { code?: string } | null)?.code
+  if (!code) { $.ui.toast(`${MARK} isn't running. Start it with /scintle.`); return }
+  const url = `http://127.0.0.1:${port}/?c=${code}#idea=${id}${event === undefined ? '' : `&event=${event}`}`
   const os = (await $.process.run(['uname'])).stdout.trim()
   const r = await $.process.run([os === 'Darwin' ? 'open' : 'xdg-open', url]).catch(() => null)
   if (!r || r.exitCode !== 0) $.ui.toast(`${MARK}: open http://127.0.0.1:${port} and pick ${id}`, { timeoutMs: 10000 })
@@ -210,6 +215,9 @@ let enabled = true
 let base: string | null = null
 let token = ''
 let port = 0
+/** When the server last proved it holds the token; the port can change hands after it stops. */
+let provenAt = 0
+const PROOF_MS = 10_000
 let lastPrompt = ''
 /** Ideas already pointed at in this conversation; cleared on a new session or a compaction, which may drop the pointer. */
 const pointed = new Set<string>()
@@ -225,14 +233,31 @@ async function dataDir($: EngineInterface): Promise<string> {
   return xdg !== '' ? `${xdg}/scintle` : `${await env('HOME')}/.local/share/scintle`
 }
 
+/** server/lib/proof.ts, which this module can't import. */
+async function healthProof(nonce: string, secret: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`scintle-health:${nonce}:${secret}`))
+  return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Whether Scintle's own server answers at `at`, proven without sending it the token. */
+async function proven($: EngineInterface, at: string, secret: string): Promise<boolean> {
+  const nonce = crypto.randomUUID().replace(/-/g, '')
+  const r = await $.http.fetch(`${at}/health?n=${nonce}`)
+  return r.ok && (JSON.parse(r.text) as { proof?: string }).proof === await healthProof(nonce, secret)
+}
+
 /** Finds the local Scintle server and its token; false when Scintle isn't running. */
 async function connect($: EngineInterface): Promise<boolean> {
   try {
     const dir = await dataDir($)
     const server = JSON.parse(await $.fs.read(`${dir}/server.json`)) as { port: number }
-    token = (await $.fs.read(`${dir}/token`)).trim()
+    const secret = (await $.fs.read(`${dir}/token`)).trim()
+    const at = `http://127.0.0.1:${server.port}`
+    if (!(await proven($, at, secret))) throw new Error('not our server')
+    token = secret
     port = server.port
-    base = `http://127.0.0.1:${server.port}`
+    base = at
+    provenAt = Date.now()
     return true
   } catch {
     base = null
@@ -242,7 +267,7 @@ async function connect($: EngineInterface): Promise<boolean> {
 
 /** Calls the local Scintle server; null when it can't be reached. */
 async function call($: EngineInterface, path: string, body?: unknown): Promise<unknown> {
-  if (base === null && !(await connect($))) return null
+  if ((base === null || Date.now() - provenAt > PROOF_MS) && !(await connect($))) return null
   try {
     const r = await $.http.fetch(`${base}${path}`, body === undefined
       ? { headers: { 'x-scintle-token': token } }
@@ -553,7 +578,7 @@ export const register: Register = on => {
     if (!enabled || e.agentId !== undefined || e.isAborted || !('answer' in e)) return result
     const m = (await call($, '/api/context', { text: `${lastPrompt}\n${e.answer}`, skip: [] })) as Match | null
     const first = m?.ideas[0]
-    if (m && m.ideas.length === 1 && first) void $.prompt.suggest({ text: `/scintle:plan ${first.id}` })
+    if (m && m.ideas.length === 1 && first && IDEA_ID.test(first.id)) void $.prompt.suggest({ text: `/scintle:plan ${first.id}` })
     return result
   })
 }

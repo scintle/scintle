@@ -6,7 +6,7 @@
 
 import { execFile } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { dataDir } from './config.ts';
 import { join } from 'node:path';
 import { redact } from './redact.ts';
 
@@ -27,8 +27,9 @@ export type ModelReply<T> = { output: T; durationMs: number; inputTokens: number
 
 const SYSTEM = 'You are a careful analyst for a local tool. Reply with one JSON object only: no prose, no code fence.';
 
+/** Inside the data folder, which only this user can open; a shared temp folder could be taken first. */
 function runDir(): string {
-  const dir = join(tmpdir(), 'scintle-run');
+  const dir = join(dataDir(), 'scintle-run');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }

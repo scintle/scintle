@@ -5,10 +5,10 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { clean } from '../lib/text.ts';
+import { clean, redactFully } from '../lib/text.ts';
 import { transact, type Db } from '../store/db.ts';
 
 const DIGEST_MAX = 8000;
@@ -90,7 +90,8 @@ function docsIn(root: string): string[] {
       const p = join(dir, e.name);
       if (e.isDirectory()) {
         if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(p, depth + 1, inPlanDir || PLAN_DIRS.has(e.name.toLowerCase()));
-      } else if (e.name.endsWith('.md') && (inPlanDir || PLAN_FILE.test(e.name) || (depth === 0 && !BOILERPLATE.test(e.name)))) out.push(p);
+      // Links are skipped: one could point outside the folder, or at a folder (GHSA-632g-22hp-9g2q).
+      } else if (e.isFile() && e.name.endsWith('.md') && (inPlanDir || PLAN_FILE.test(e.name) || (depth === 0 && !BOILERPLATE.test(e.name)))) out.push(p);
     }
   };
   walk(root, 0, false);
@@ -151,14 +152,22 @@ export function ingestDocs(db: Db, paths: readonly string[], withText: boolean):
     if (covered.has(path)) continue;
     let st;
     try {
-      st = statSync(path);
+      st = lstatSync(path);
     } catch {
       continue;
     }
+    if (!st.isFile()) continue;
     const id = docId(path);
     const prev = db.prepare('SELECT size, mtime, text_stored FROM sessions WHERE id = ?').get(id) as { size: number; mtime: number; text_stored: number } | undefined;
     if (prev && prev.size === st.size && prev.mtime === st.mtimeMs && (prev.text_stored === 1 || !withText)) continue;
-    const text = clean(`${basename(path)}\n${digest(readFileSync(path, 'utf8'))}`, DIGEST_MAX + 400);
+    let raw;
+    try {
+      raw = readFileSync(path, 'utf8');
+    } catch {
+      continue;
+    }
+    // Redact before the digest cuts, so a cut can't leave half a secret that no rule matches.
+    const text = clean(`${basename(path)}\n${digest(redactFully(raw))}`, DIGEST_MAX + 400);
     const born = new Date(Math.min(st.birthtimeMs || st.mtimeMs, st.mtimeMs)).toISOString();
     transact(db, () => {
       db.prepare(

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -71,6 +71,50 @@ describe('only what the person added is read (D25)', () => {
       expect(addFolder(db, process.env['HOME'] ?? '/').ok).toBe(false);
     } finally {
       rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('links in an added folder (GHSA-632g-22hp-9g2q)', () => {
+  it('skips a link to a file outside the folder and a link to a folder, without throwing', async () => {
+    const { addFolder, discoverDocs } = await import('../server/ingest/docs.ts');
+    const db = openDb(':memory:');
+    const base = mkdtempSync(join(process.env['HOME'] ?? tmpdir(), '.scintle-test-'));
+    const outside = mkdtempSync(join(tmpdir(), 'scintle-outside-'));
+    try {
+      mkdirSync(join(base, 'proj'));
+      writeFileSync(join(outside, 'id_ed25519'), '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ\n-----END OPENSSH PRIVATE KEY-----\n');
+      symlinkSync(join(outside, 'id_ed25519'), join(base, 'proj', 'notes.md'));
+      symlinkSync('.', join(base, 'proj', 'loop.md'));
+      writeFileSync(join(base, 'proj', 'README.md'), '# Real doc\n');
+      expect(addFolder(db, join(base, 'proj')).ok).toBe(true);
+      const found = discoverDocs(db).filter((p) => p.startsWith(base));
+      expect(found).toEqual([join(base, 'proj', 'README.md')]);
+      // Even handed a link directly, ingest neither reads it nor throws.
+      expect(() => ingestDocs(db, [join(base, 'proj', 'notes.md'), join(base, 'proj', 'loop.md'), ...found], true)).not.toThrow();
+      const texts = (db.prepare("SELECT text FROM turns WHERE role = 'doc'").all() as { text: string }[]).map((r) => r.text);
+      expect(texts).toHaveLength(1);
+      expect(texts.join('')).not.toContain('PRIVATE KEY');
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('redacts a whole document before the digest cuts it', () => {
+    const db = openDb(':memory:');
+    const dir = mkdtempSync(join(tmpdir(), 'scintle-docs-'));
+    try {
+      mkdirSync(join(dir, 'plans'));
+      const p = join(dir, 'plans', 'keys.md');
+      // One long section: the digest keeps 320 characters, which would cut off the END line.
+      writeFileSync(p, `-----BEGIN OPENSSH PRIVATE KEY-----\n${'A'.repeat(600)}\n-----END OPENSSH PRIVATE KEY-----\n`);
+      ingestDocs(db, [p], true);
+      const t = (db.prepare("SELECT text FROM turns WHERE role = 'doc'").get() as { text: string }).text;
+      expect(t).not.toContain('BEGIN OPENSSH');
+      expect(t).not.toContain('AAAAAAAAAA');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

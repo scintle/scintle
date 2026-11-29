@@ -15,7 +15,10 @@ const browser = await chromium.launch({ channel: 'chrome' });
 for (const scheme of ['light', 'dark'] as const) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: scheme, reducedMotion: 'reduce' });
   page.on('pageerror', (e) => console.error(`pageerror: ${e.message}`));
-  await page.goto(`http://127.0.0.1:${port}/?t=${token}`);
+  const { code } = (await (await fetch(`http://127.0.0.1:${port}/api/open-code`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-scintle-token': token }, body: '{}',
+  })).json()) as { code: string };
+  await page.goto(`http://127.0.0.1:${port}/?c=${code}`);
   await page.waitForSelector('.card, .state', { timeout: 10_000 });
   for (const s of ['board', ...states]) {
     if (s === 'panel') await page.locator('.card', { hasText: 'vibesenpai' }).first().click();

@@ -497,3 +497,13 @@ Research: `~/Workspace/reports/Privacy first telemetry for Scintle.md`.
 
 **Why:** idea trackers people know make you enter ideas by hand; Scintle never does, and the old copy only said so deep in the page. D28's research already found builders hate manual tracking. The subhead says "your chats", not "Claude Code", to keep D28's general pitch; the READMEs name Claude Code.
 
+## D37 · 2026-11-28 · Board sessions end with the server (GHSA-632g-22hp-9g2q)
+
+**Decision:**
+- **The board opens with a one-time code** (`/?c=…`, 60 seconds), which the server swaps for a session cookie. The token never goes into a URL or a process's arguments.
+- **Sessions live in the server's memory,** so they end when it stops. A board tab left open past an idle shutdown asks for `/scintle` again.
+- **The token stays** for hooks, the CLI and the companion, sent only in a header and only after `/health` proves, with a nonce, that the listener holds it.
+- **Requests a page could forge are refused:** a POST must be `application/json`, and `Sec-Fetch-Site` must be `same-origin` or absent.
+
+**Why:** a security report showed the token leaking through argv on Linux, a squatted port after the server stops, and cookies that browsers share across ports. The user chose sessions that die with the server over a lasting session cookie: a stolen cookie is good only until the next restart, at the cost of reopening the board after one.
+

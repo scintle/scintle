@@ -4,6 +4,7 @@
  */
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { healthProof } from './lib/proof.ts';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
@@ -26,7 +27,7 @@ import { openDb } from './store/db.ts';
 import { reprojectAll } from './store/ledger.ts';
 import { addFolder, folders, listEarlierFolders, removeFolder } from './ingest/docs.ts';
 import { billedTo } from './lib/model.ts';
-import { companionOn, consented, purgeDeleted, setCompanion, setConsent, skipHistory } from './store/upkeep.ts';
+import { companionOn, consented, purgeDeleted, reRedact, setCompanion, setConsent, skipHistory } from './store/upkeep.ts';
 import type { EventType } from './store/ledger.ts';
 
 const DIR = dataDir();
@@ -59,10 +60,50 @@ function loadToken(): string {
   return t;
 }
 
+/** Board sessions live only as long as this server: a copied cookie dies with it (GHSA-632g-22hp-9g2q). */
+const sessions = new Set<string>();
+/** One-time codes that open the board; a code seen in a process list is spent or expired. */
+const codes = new Map<string, number>();
+const CODE_MS = 60_000;
+
+function newCode(): string {
+  const now = Date.now();
+  for (const [c, at] of codes) if (now - at > CODE_MS) codes.delete(c);
+  const c = randomBytes(18).toString('base64url');
+  codes.set(c, now);
+  return c;
+}
+
+function takeCode(c: string): boolean {
+  const at = codes.get(c);
+  codes.delete(c);
+  return at !== undefined && Date.now() - at <= CODE_MS;
+}
+
+function sameSecret(given: unknown, secret: string): boolean {
+  if (typeof given !== 'string' || given.length !== secret.length) return false;
+  return timingSafeEqual(Buffer.from(given), Buffer.from(secret));
+}
+
+/** Hooks, the CLI and the companion send the token; the board sends its session cookie. */
+function byToken(req: IncomingMessage): boolean {
+  return sameSecret(req.headers['x-scintle-token'], token);
+}
+
 function authorized(req: IncomingMessage): boolean {
-  const given = req.headers['x-scintle-token'] ?? /(?:^|;\s*)scintle=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
-  if (typeof given !== 'string' || given.length !== token.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(token));
+  if (byToken(req)) return true;
+  const sid = /(?:^|;\s*)scintle=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
+  return sid !== undefined && sessions.has(sid);
+}
+
+/**
+ * Refuse what another page could send: a page on another 127.0.0.1 port is same-site and carries the
+ * cookie, but it can't send JSON without a preflight we never answer, and its browser says where it's from.
+ */
+function fromElsewhere(req: IncomingMessage): boolean {
+  const site = req.headers['sec-fetch-site'];
+  if (site !== undefined && site !== 'same-origin' && site !== 'none') return true;
+  return req.method === 'POST' && !/^application\/json\b/i.test(req.headers['content-type'] ?? '');
 }
 
 /** Refuse other Host headers, so a web page cannot reach us through DNS rebinding. */
@@ -219,15 +260,24 @@ const routes: [string, RegExp, Handler][] = [
 const server = createServer(async (req, res) => {
   if (!localHost(req)) return send(res, 403, { error: 'forbidden host' });
   const url = req.url ?? '/';
-  if (url === '/health') return send(res, 200, { ok: true, pid: process.pid });
+  // A caller checks it reached this server, not one squatting the port, before sending the token.
+  const health = /^\/health(?:\?n=([\w-]{16,128}))?$/.exec(url);
+  if (health) return send(res, 200, { ok: true, pid: process.pid, ...(health[1] ? { proof: healthProof(health[1], token) } : {}) });
+  if (fromElsewhere(req)) return send(res, 403, { error: 'refused: not from the board' });
 
-  // The board is opened once with ?t=<token>; the cookie carries it from then on.
-  const t = /[?&]t=([^&]+)/.exec(url)?.[1];
-  if (req.method === 'GET' && t === token) {
-    res.writeHead(302, { 'set-cookie': `scintle=${token}; HttpOnly; SameSite=Strict; Path=/`, location: '/' });
+  // The board opens with a one-time code; the session cookie carries it from then on.
+  const c = /^\/\?c=([\w-]+)$/.exec(url)?.[1];
+  if (req.method === 'GET' && c !== undefined && takeCode(c)) {
+    const sid = randomBytes(24).toString('base64url');
+    sessions.add(sid);
+    res.writeHead(302, { 'set-cookie': `scintle=${sid}; HttpOnly; SameSite=Strict; Path=/`, location: '/' });
     return res.end();
   }
   if (!authorized(req)) return send(res, 401, { error: 'open the board with /scintle' });
+  if (url === '/api/open-code') {
+    if (req.method !== 'POST' || !byToken(req)) return send(res, 403, { error: 'token only' });
+    return send(res, 200, { code: newCode() });
+  }
   lastActivity = Date.now();
 
   if (url === '/api/stream') {
@@ -242,12 +292,18 @@ const server = createServer(async (req, res) => {
   if (logo) {
     const id = logo[1] as string;
     const file = logoFile(id);
-    if (!file) return send(res, 404, { error: 'no logo' });
+    let bytes: Buffer;
+    try {
+      bytes = file ? readFileSync(file) : Buffer.alloc(0);
+    } catch {
+      bytes = Buffer.alloc(0);
+    }
+    if (!file || bytes.length === 0) return send(res, 404, { error: 'no logo' });
     res.writeHead(200, {
       'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'max-age=600',
       'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     });
-    return res.end(readFileSync(file));
+    return res.end(bytes);
   }
 
   for (const [method, re, handle] of routes) {
@@ -297,9 +353,16 @@ process.on('SIGINT', shutdown);
 // Jobs that were running when the last server died will never finish.
 db.prepare("UPDATE jobs SET status = 'failed', error = 'server stopped' WHERE status = 'running'").run();
 purgeDeleted(db);
+reRedact(db);
 reprojectAll(db);
 listEarlierFolders(db);
 listen(PORT, 10);
 void maybePing();
 // Index transcripts at start so the board can say what a first read would cost. No model calls.
-setImmediate(() => live.rescan());
+setImmediate(() => {
+  try {
+    live.rescan();
+  } catch (e) {
+    console.error(`scan failed: ${(e as Error).message}`);
+  }
+});

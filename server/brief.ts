@@ -98,3 +98,8 @@ export function saveBrief(db: Db, ideaId: string): { id: number; body: string; v
     .run(ideaId, b.version, b.body, new Date().toISOString());
   return { id: Number(r.lastInsertRowid), ...b };
 }
+
+/** The brief sits inside <scintle-brief> tags in /scintle:plan; a quote can't be allowed to close them early. */
+export function fenceSafe(body: string): string {
+  return body.replace(/<(\s*\/?\s*scintle-brief)/gi, '‹$1');
+}

@@ -11,7 +11,7 @@ import { redactFully } from '../lib/text.ts';
 import type { Db } from '../store/db.ts';
 import { callsToday, consented, DAILY_CALL_CAP, recordCall } from '../store/upkeep.ts';
 
-const SCHEMA = {
+export const SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['svg', 'idea'],

@@ -54,7 +54,7 @@ function findLogo(root: string): string | undefined {
     for (const e of entries) {
       const p = join(dir, e.name);
       if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(p, depth + 1); continue; }
-      if (!IMAGE.has(extname(e.name).toLowerCase())) continue;
+      if (!e.isFile() || !IMAGE.has(extname(e.name).toLowerCase())) continue;
       const s = score(p, root);
       if (s < 0 || (best && s <= best.s)) continue;
       try {

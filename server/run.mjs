@@ -14,6 +14,8 @@ if (major < MIN[0] || (major === MIN[0] && minor < MIN[1])) {
 
 const cli = new URL('./cli.ts', import.meta.url);
 if (process.features.typescript) {
+  // Node's type-stripping notice would land in the slash command's output.
+  process.removeAllListeners('warning');
   await import(cli.href);
 } else {
   const child = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', cli.pathname, ...args], { stdio: 'inherit' });

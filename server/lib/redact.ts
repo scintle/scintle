@@ -42,7 +42,7 @@ const SECRET_KEY =
  * Bumped whenever RULES change, so a rebuilt packet can say when today's redaction differs from what was
  * sent. `test/redact.spec.ts` pins it to the rules' text.
  */
-export const REDACT_VERSION = 1;
+export const REDACT_VERSION = 2;
 
 /** Order matters: multi-line first, then contextual, then standalone shapes; paths last. */
 const RULES: Rule[] = [
@@ -111,11 +111,19 @@ const RULES: Rule[] = [
     kind: 'secret-assignment',
     // The lookahead skips auth schemes, so `Authorization: Bearer` is left to the bearer rule.
     pattern: new RegExp(
-      `${SECRET_KEY.source}(\\s*[:=]\\s*)(?!(?:Bearer|Basic|Token)\\b)` +
+      // A quoted key (`"password": …` in JSON or YAML) counts too: the closing quote joins the separator.
+      `${SECRET_KEY.source}(["']?\\s*[:=]\\s*)(?!(?:Bearer|Basic|Token)\\b)` +
         `(?:"([^"]*)"|'([^']*)'|([^\\s,;}]+))`,
       'gi',
     ),
     replace: (_m, key: string, sep: string) => `${key}${sep}${TOKEN('secret-assignment')}`,
+  },
+
+  // .netrc: `login bob password hunter2`, with no separator for the rule above to find.
+  {
+    kind: 'secret-assignment',
+    pattern: /\b(login\s+\S+\s+password\s+)\S+/gi,
+    replace: (_m, lead: string) => `${lead}${TOKEN('secret-assignment')}`,
   },
 
   {

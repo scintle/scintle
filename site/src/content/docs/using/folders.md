@@ -20,6 +20,8 @@ Claude Code deletes session transcripts after 30 days by default. Plans, specs a
 - Folders named like plans: `plans`, `specs`, `context`, `rfcs`, `adr`, `decisions`, `proposals`, `reports`.
 - Files named like plans anywhere: `PLAN.md`, `SPEC.md`, `ROADMAP.md`, `*-plan.md`, `*-prd.md` and similar.
 
+Links (symlinks) are skipped, so nothing outside the folder is read through one.
+
 Each document is read once, as a short digest (title, headings, the opening of each section, no code), and again only if it changes. A generic `docs/` folder is not read wholesale. Documents written during a session that still exists are skipped: the session already tells that story.
 
 ## Remove one

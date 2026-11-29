@@ -5,9 +5,9 @@ import { dataDir, transcriptRoots } from './lib/config.ts';
 import { discover, ingestFile } from './ingest/index.ts';
 import { extractAll, sessionsToExtract } from './extract/run.ts';
 import { lineageReport } from './report.ts';
-import { buildBrief } from './brief.ts';
+import { buildBrief, fenceSafe } from './brief.ts';
 import { linkPlans } from './returnpath.ts';
-import { ensure, postFromHook, request, running, stop } from './daemon.ts';
+import { boardLink, ensure, postFromHook, request, running, stop } from './daemon.ts';
 import { companionOn, consented, purgeDeleted, setCompanion, setConsent } from './store/upkeep.ts';
 import { discoverDocs, ingestDocs } from './ingest/docs.ts';
 import { execFile } from 'node:child_process';
@@ -98,7 +98,11 @@ async function openCmd(): Promise<void> {
     console.log(`Scintle could not start. See ${join(dataDir(), 'scintled.log')}`);
     return;
   }
-  const url = `${s.url}/?t=${s.token}`;
+  const url = await boardLink(s);
+  if (url === undefined) {
+    console.log(`Scintle board: ${s.url} (run /scintle again if it asks you to)`);
+    return;
+  }
   const opener = process.platform === 'darwin' ? 'open' : process.platform === 'linux' ? 'xdg-open' : undefined;
   // No display (SSH, containers): the link below is enough.
   if (opener !== undefined) execFile(opener, [url], () => undefined);
@@ -200,9 +204,11 @@ switch (cmd) {
     console.log((await stop()) ? 'Scintle stopped.' : 'Scintle was not running.');
     break;
   case 'brief': {
-    const b = buildBrief(openDb(dbPath()), (rest[0] ?? '').toUpperCase());
+    // The command passes what the person typed as one argument; only an idea ID in it counts.
+    const id = /\bI-\d{1,6}\b/i.exec(rest.join(' '))?.[0]?.toUpperCase() ?? '';
+    const b = buildBrief(openDb(dbPath()), id);
     if (b !== undefined) markUsed('plan');
-    console.log(b?.body ?? (rest[0] ? `No idea ${rest[0]}. Run /scintle:plan alone to pick one.` : 'No idea named. Run /scintle:plan alone to pick one, or /scintle:plan I-007.'));
+    console.log(b ? fenceSafe(b.body) : (rest.join('').trim() ? `No idea ${id || 'by that name'}. Run /scintle:plan alone to pick one.` : 'No idea named. Run /scintle:plan alone to pick one, or /scintle:plan I-007.'));
     break;
   }
   case 'import':

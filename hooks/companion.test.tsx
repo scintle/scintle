@@ -122,3 +122,34 @@ test('what reading caught shows above the prompt, beside where you left off', as
   expect(await ui.find({ type: 'Button', key: 'pickup' })).toBeTruthy()
   await ui.unmount()
 })
+
+/** A fake data folder and server: `proves` decides whether /health answers with the right proof. */
+function fakeServer(on: Parameters<Parameters<typeof test>[1]>[1], proves: boolean) {
+  const sent: { url: string; token?: string }[] = []
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  on('fs.read', (_, e) => ({ value: (e as { path: string }).path.endsWith('server.json') ? '{"port":4999}' : 'the-token\n' }) as never)
+  on('http.fetch', async (_, e) => {
+    const { url, init } = e as { url: string; init?: { headers?: Record<string, string> } }
+    sent.push({ url, token: init?.headers?.['x-scintle-token'] })
+    const nonce = /[?&]n=(\w+)/.exec(url)?.[1] ?? ''
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`scintle-health:${nonce}:the-token`))
+    const proof = proves ? [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('') : 'wrong'
+    const text = url.includes('/health') ? JSON.stringify({ ok: true, proof }) : JSON.stringify({ ideas: [] })
+    return { value: { status: 200, ok: true, headers: {}, text } } as never
+  })
+  return sent
+}
+
+test('the token goes only to a server that proves it holds it', async ($, on) => {
+  const sent = fakeServer(on, false)
+  const r = await $.command.run({ command: 'scintle:plan', args: '' })
+  expect(r.text).toContain("isn't running")
+  expect(sent.some(s => s.token !== undefined)).toBe(false)
+})
+
+test('a server that proves the token gets the request', async ($, on) => {
+  const sent = fakeServer(on, true)
+  const r = await $.command.run({ command: 'scintle:plan', args: '' })
+  expect(r.text).toContain('no ideas yet')
+  expect(sent.find(s => s.url.endsWith('/api/picker'))?.token).toBe('the-token')
+})
