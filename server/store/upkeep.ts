@@ -31,6 +31,13 @@ export function callsToday(db: Db): number {
   return (db.prepare('SELECT COUNT(*) AS n FROM calls WHERE ts >= ?').get(midnight.toISOString()) as { n: number }).n;
 }
 
+/** Calls still allowed today. Every model call, automatic or started by you, counts toward the cap. */
+export function callsLeft(db: Db): number {
+  return Math.max(0, DAILY_CALL_CAP - callsToday(db));
+}
+
+export const CAP_REACHED = "today's limit of model calls is reached; try again tomorrow, or raise SCINTLE_DAILY_CALLS";
+
 /** Drop turn text once Claude Code has deleted the transcript. Event quotes and excerpts stay. */
 export function purgeDeleted(db: Db): number {
   const live = db.prepare("SELECT id, transcript_path FROM sessions WHERE source_state = 'live'").all() as { id: string; transcript_path: string }[];

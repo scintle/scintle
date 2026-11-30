@@ -3,7 +3,7 @@
 import { callModel } from './lib/model.ts';
 import { redactFully } from './lib/text.ts';
 import type { Db } from './store/db.ts';
-import { recordCall } from './store/upkeep.ts';
+import { CAP_REACHED, callsLeft, recordCall } from './store/upkeep.ts';
 
 export const SCHEMA = {
   type: 'object',
@@ -15,6 +15,7 @@ export const SCHEMA = {
 type Reply = { kind: 'select' | 'answer' | 'none'; idea: string; text: string };
 
 export async function ask(db: Db, q: string): Promise<Reply> {
+  if (callsLeft(db) < 1) return { kind: 'none', idea: '', text: `Couldn't ask Claude: ${CAP_REACHED}.` };
   const ideas = db.prepare('SELECT id, title, problem, stage, updated_at FROM ideas ORDER BY updated_at DESC LIMIT 200').all() as {
     id: string; title: string; problem: string; stage: string; updated_at: string;
   }[];

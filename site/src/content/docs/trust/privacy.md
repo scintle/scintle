@@ -24,7 +24,7 @@ Beside it: the logos drawn for your ideas, research reports you asked for, the s
 
 ## What it sends
 
-- **To your own `claude` command.** Scintle runs `claude -p` with your login, so text goes to Anthropic under your account, exactly as when you chat. At most 200 calls a day by default. It does this to:
+- **To your own `claude` command.** Scintle runs `claude -p` with your login, so text goes to Anthropic under your account, exactly as when you chat. At most 200 calls a day by default, counting every call below, including the ones you start. It does this to:
   - read your sessions and documents into ideas, after you say yes;
   - draw a logo for an idea, after you say yes;
   - answer a question you type in ⌘K;

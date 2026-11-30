@@ -13,7 +13,7 @@ import { redactFully } from '../lib/text.ts';
 import { buildBrief } from '../brief.ts';
 import type { Db } from '../store/db.ts';
 import { addEvent } from '../store/ledger.ts';
-import { recordCall } from '../store/upkeep.ts';
+import { CAP_REACHED, callsLeft, recordCall } from '../store/upkeep.ts';
 
 const MAX_SOURCES = 8;
 
@@ -77,6 +77,9 @@ function publicHttps(u: string): boolean {
   }
 }
 
+/** Search, read, write. */
+export const CALLS = 3;
+
 export function startResearch(db: Db, dir: string, ideaId: string, changed: () => void): number | undefined {
   const brief = buildBrief(db, ideaId);
   if (brief === undefined) return undefined;
@@ -89,6 +92,12 @@ export function startResearch(db: Db, dir: string, ideaId: string, changed: () =
     changed();
   };
 
+  // Research is three calls; it starts only when all three fit under today's cap (privacy page: every call counts).
+  if (callsLeft(db) < CALLS) {
+    fail(CAP_REACHED);
+    return job;
+  }
+
   void (async () => {
     const context = redactFully(brief.body);
     const found = await callModel<{ urls: string[] }>(`${SEARCH_ASK}\n\n${context}`, SEARCH_SCHEMA, { grant: SEARCH, timeoutMs: 8 * 60_000 });
@@ -96,10 +105,12 @@ export function startResearch(db: Db, dir: string, ideaId: string, changed: () =
     if ('error' in found) return fail(found.error);
     const { urls, grant } = sourcesToRead(found.output.urls, searchedUrls(found.toolResults));
     if (urls.length === 0) return fail('the search found no pages to read');
+    if (callsLeft(db) < 1) return fail(CAP_REACHED);
 
     const read = await callModel<{ notes: { url: string; notes: string }[] }>(`${READ_ASK}\n\n${urls.join('\n')}`, READ_SCHEMA, { grant, timeoutMs: 8 * 60_000 });
     recordCall(db, 'research', read);
     if ('error' in read) return fail(read.error);
+    if (callsLeft(db) < 1) return fail(CAP_REACHED);
     const notes = read.output.notes.filter((n) => urls.includes(n.url)).map((n) => `## ${n.url}\n${n.notes}`).join('\n\n');
 
     // Web text can hold emails and the like; redacted, so the no-tools call passes the redaction gate.

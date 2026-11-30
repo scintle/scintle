@@ -3,6 +3,10 @@ title: Changelog
 description: What changed in each Scintle release.
 ---
 
+## 0.1.11
+
+- ⌘K Ask and Research now count toward the daily cap of model calls, like everything else. At the cap, Ask says so and Research doesn't start until its three calls fit. Thanks to [karanb192](https://github.com/karanb192) for spotting it.
+
 ## 0.1.10
 
 **Security.** Fixes for six findings reported privately by [crenshawdev](https://github.com/crenshawdev) (GHSA-632g-22hp-9g2q). Thank you.
