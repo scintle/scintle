@@ -41,7 +41,7 @@ Beside it: the logos drawn for your ideas, research reports you asked for, the s
 
 ## This website
 
-This documentation site counts page views with [Umami](https://umami.is), which sets no cookies. That's about the website only; the plugin on your machine sends nothing to it.
+This documentation site runs no analytics and sets no cookies. It's hosted on GitHub Pages, which keeps its own server logs under [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Deleting everything
 
