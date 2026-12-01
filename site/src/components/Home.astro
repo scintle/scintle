@@ -100,7 +100,7 @@ const faq = [
       <p class="lede rise r2">You never type an idea in. Scintle finds every idea in your chats on its own and keeps its story: how it started, how it changed, and where it ended up. Pick any idea back up right where you left it.</p>
       <div class="actions rise r3">
         <a class="primary" href={`${base}/start/install/`}>Get started</a>
-        <a class="secondary" href="https://github.com/scintle/scintle">View on GitHub</a>
+        <a class="secondary star" href="https://github.com/scintle/scintle"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>Star on GitHub</a>
       </div>
     </div>
     <div class="art rise r5">
@@ -274,6 +274,8 @@ const faq = [
     padding: 12px 22px; border-radius: 2px; text-decoration: none; font-family: var(--sl-font-mono);
   }
   .quiet { font-weight: 500; }
+  .star { display: inline-flex !important; align-items: center; gap: 8px; }
+  .star svg { color: #e3b341; }
   .secondary {
     display: inline-block; color: var(--vs-text) !important; font-weight: 600; border: 1px solid var(--vs-line);
     padding: 11px 21px; border-radius: 2px; text-decoration: none; font-family: var(--sl-font-mono);

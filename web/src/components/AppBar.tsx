@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { post } from '../lib/api';
+import { REPO, StarIcon } from './Star';
 import { projectsOf } from '../lib/derive';
 
 const FOLDERS = '\u0000folders';
@@ -119,6 +120,7 @@ export function AppBar() {
             {snap && <span className="calls">{snap.calls.calls} calls</span>}
           </span>
         )}
+        <a className="btn star" href={REPO} target="_blank" rel="noreferrer" title="Star Scintle on GitHub"><StarIcon />Star</a>
       </div>
     </header>
   );

@@ -3,6 +3,11 @@ title: Changelog
 description: What changed in each Scintle release.
 ---
 
+## 0.1.12
+
+- A quiet **Star** button on the board, and one in Help and feedback.
+- Scintle asks for a GitHub star once, ever: on the board once it has found 5 ideas, or in Claude Code after it has given Claude an idea's history 3 times, whichever comes first.
+
 ## 0.1.11
 
 - ⌘K Ask and Research now count toward the daily cap of model calls, like everything else. At the cap, Ask says so and Research doesn't start until its three calls fit. Thanks to [karanb192](https://github.com/karanb192) for spotting it.

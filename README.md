@@ -106,6 +106,8 @@ If it gets an idea wrong, that's the most useful thing you can tell me.
 [Open an issue](https://github.com/scintle/scintle/issues/new/choose); on the board, **Help and feedback**
 copies diagnostics that never include your ideas.
 
+If Scintle kept track of an idea you'd have lost, a [star](https://github.com/scintle/scintle) helps other people find it.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under [MIT](LICENSE).

@@ -507,3 +507,12 @@ Research: `~/Workspace/reports/Privacy first telemetry for Scintle.md`.
 
 **Why:** a security report showed the token leaking through argv on Linux, a squatted port after the server stops, and cookies that browsers share across ports. The user chose sessions that die with the server over a lasting session cookie: a stolen cookie is good only until the next restart, at the cost of reopening the board after one.
 
+
+## D38 · 2026-12-01 · One star ask, after Scintle has helped
+
+**Decision:**
+- **A quiet Star button is always there:** in the board's app bar, in Help and feedback, and on the docs homepage. None shows a star count.
+- **One ask, ever, shared by the board and the companion.** The board shows a card once the first read is done and it has 5 or more ideas. The companion shows a toast after it has handed Claude an idea's history 3 times. Whichever comes first spends the ask (`meta.star_asked`); the other never shows.
+- **Never to Claude, never in the installer.** The toast is user-visible only. Nobody has used Scintle at install time, so the installer doesn't ask.
+
+**Why:** installs come through the docs and `npx`, so people rarely see the repo page. The user wanted the ask at the moment Scintle has proven useful, subtle and never repeated.

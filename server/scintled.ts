@@ -27,7 +27,7 @@ import { openDb } from './store/db.ts';
 import { reprojectAll } from './store/ledger.ts';
 import { addFolder, folders, listEarlierFolders, removeFolder } from './ingest/docs.ts';
 import { billedTo } from './lib/model.ts';
-import { companionOn, consented, purgeDeleted, reRedact, setCompanion, setConsent, skipHistory } from './store/upkeep.ts';
+import { companionOn, consented, noteHistoryGiven, takeStarAsk, purgeDeleted, reRedact, setCompanion, setConsent, skipHistory } from './store/upkeep.ts';
 import type { EventType } from './store/ledger.ts';
 
 const DIR = dataDir();
@@ -198,7 +198,12 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/api\/plan-done$/, ({ b }) => ({ idea: companionOn(db) && consented(db) ? recordPlan(db, str(b['session']), str(b['plan']).slice(0, 200_000)) ?? null : null })],
   ['GET', /^\/api\/picker$/, () => ({ ideas: pickerIdeas(db) })],
   ['GET', /^\/api\/dead-end\/(\d+)$/, ({ m }) => deadEnd(db, Number(m[1])) ?? { ok: false, error: 'not a dropped approach or idea' }],
-  ['GET', /^\/api\/history\/(I-\d+)$/, ({ m }) => ({ text: historyOf(db, m[1] as string) ?? null })],
+  ['GET', /^\/api\/history\/(I-\d+)$/, ({ m }) => {
+    const text = historyOf(db, m[1] as string) ?? null;
+    if (text !== null) noteHistoryGiven(db);
+    return { text };
+  }],
+  ['POST', /^\/api\/star-ask$/, ({ b }) => takeStarAsk(db, b['surface'] === 'session' ? 'session' : 'board')],
   ['POST', /^\/api\/ideas\/(I-\d+)\/plan-session$/, ({ m }) => planInNewSession(db, m[1] as string)],
   ['GET', /^\/api\/diagnostics$/, async () => ({ text: await diagnostics(db, live.lastError?.message ?? null) })],
   ['POST', /^\/api\/telemetry$/, ({ b }) => {

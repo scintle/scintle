@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { getDiagnostics } from '../lib/api';
 import { useStore } from '../store';
 import { Modal } from './Dialogs';
+import { REPO, StarIcon } from './Star';
 
 const DOCS = 'https://scintle.github.io/scintle/';
 const ISSUES = 'https://github.com/scintle/scintle/issues/new/choose';
@@ -31,6 +32,7 @@ export function HelpDialog() {
         <div className="acts">
           <a className="btn primary" href={ISSUES} target="_blank" rel="noreferrer">Send feedback</a>
           <a className="btn ghost" href={DOCS} target="_blank" rel="noreferrer">Read the docs</a>
+          <a className="btn ghost" href={REPO} target="_blank" rel="noreferrer"><StarIcon />Star on GitHub</a>
         </div>
         <h3>Diagnostics for a bug report</h3>
         <p className="muted">Versions, counts and recent error lines with secrets and paths removed. No idea names, quotes or session text. This is everything that gets copied:</p>

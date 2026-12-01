@@ -266,6 +266,14 @@ async function connect($: EngineInterface): Promise<boolean> {
 }
 
 /** Calls the local Scintle server; null when it can't be reached. */
+/** The one star ask (D38): the server says whether it's due and spends it; shown after the 'found' toast, never to Claude. */
+async function starAsk($: EngineInterface): Promise<void> {
+  const s = (await call($, '/api/star-ask', { surface: 'session' })) as { ask: boolean; ideas: number } | null
+  if (!s?.ask) return
+  await $.clock.sleep(6500)
+  $.ui.toast(`${MARK} has kept ${s.ideas} ideas for you. If it's useful, a ★ helps others find it: github.com/scintle/scintle`, { timeoutMs: 12000 })
+}
+
 async function call($: EngineInterface, path: string, body?: unknown): Promise<unknown> {
   if ((base === null || Date.now() - provenAt > PROOF_MS) && !(await connect($))) return null
   try {
@@ -523,6 +531,7 @@ export const register: Register = on => {
         return { ...map, [lastPrompt]: [...now, f].slice(-3) }
       })
       $.ui.toast(`${MARK} found ${c.title}`, { timeoutMs: 6000 })
+      void starAsk($)
     }
     return { result: r.text }
   })

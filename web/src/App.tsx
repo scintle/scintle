@@ -5,6 +5,7 @@ import { BriefDialog, ConsentDialog, NewIdeaDialog, Toasts, FoldersDialog } from
 import { IdeaPanel } from './components/IdeaPanel';
 import { Question } from './components/Question';
 import { TelemetryAsk, TelemetryDialog } from './components/Telemetry';
+import { StarAsk } from './components/Star';
 import { HelpDialog } from './components/Help';
 import { Consent, FirstRun, ReadBanner } from './components/ReadStatus';
 import { eventsByIdea, ideasInProject } from './lib/derive';
@@ -102,6 +103,7 @@ export function App() {
               <ReadBanner />
               <Question />
               <TelemetryAsk />
+              <StarAsk />
               {view === 'board' || !model ? <Board ideas={visible} byIdea={byIdea} /> : <Lineage mode={view} model={model} all={all ?? model} />}
             </>
           )}

@@ -71,6 +71,28 @@ export function setCompanion(db: Db, on: boolean): void {
   db.prepare("INSERT INTO meta (key, value) VALUES ('companion', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(on ? 1 : 0);
 }
 
+const metaNum = (db: Db, key: string): number =>
+  (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: number } | undefined)?.value ?? 0;
+const setMeta = (db: Db, key: string, value: number): void => {
+  db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+};
+
+/** Counts idea histories handed to Claude, so the star ask waits until Scintle has helped in a session. */
+export function noteHistoryGiven(db: Db): void {
+  setMeta(db, 'histories_given', metaNum(db, 'histories_given') + 1);
+}
+
+export const STAR_AFTER = { histories: 3, ideas: 5 } as const;
+
+/** One star ask, ever, shared by the board and the companion; it is spent the moment it's shown (D38). */
+export function takeStarAsk(db: Db, surface: 'board' | 'session'): { ask: boolean; ideas: number } {
+  const ideas = (db.prepare('SELECT COUNT(*) AS n FROM ideas').get() as { n: number }).n;
+  const due = consented(db) && metaNum(db, 'star_asked') === 0
+    && (surface === 'board' ? ideas >= STAR_AFTER.ideas : metaNum(db, 'histories_given') >= STAR_AFTER.histories);
+  if (due) setMeta(db, 'star_asked', 1);
+  return { ask: due, ideas };
+}
+
 /** "Only new sessions": treat everything already on disk as read, so no backfill is spent. */
 export function skipHistory(db: Db): void {
   db.exec('UPDATE sessions SET turns_extracted = (SELECT COALESCE(MAX(seq), -1) FROM turns WHERE turns.session_id = sessions.id)');
