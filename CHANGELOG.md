@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The "✦ Scintle saved …" row above the prompt goes away on your next prompt, or after 2 minutes. Everything it names stays on the board.
+
 ## 0.1.12
 
 - A quiet **Star** button on the board, and one in Help and feedback.

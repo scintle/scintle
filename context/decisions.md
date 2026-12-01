@@ -516,3 +516,11 @@ Research: `~/Workspace/reports/Privacy first telemetry for Scintle.md`.
 - **Never to Claude, never in the installer.** The toast is user-visible only. Nobody has used Scintle at install time, so the installer doesn't ask.
 
 **Why:** installs come through the docs and `npx`, so people rarely see the repo page. The user wanted the ask at the moment Scintle has proven useful, subtle and never repeated.
+
+## D39 · 2026-12-01 · The "saved" row goes away on its own
+
+- The "✦ Scintle saved …" row above the prompt now goes away on the next prompt, or after 2 minutes, whichever comes first. × still closes it sooner.
+- A newer batch replaces it and starts its own 2 minutes.
+- "Where you left off" already went on the first prompt (D34).
+
+**Why:** the user found the row lingering for the whole session distracting. Everything it names stays on the board's timeline, so hiding it loses nothing.

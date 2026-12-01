@@ -16,6 +16,9 @@ const here = atom({ plugin: 'scintle', key: 'here' } as const, null as Here | nu
 /** What reading recorded since the last session, or from this chat. */
 const caught = atom({ plugin: 'scintle', key: 'caught' } as const, null as CaughtBand | null)
 const SEEN = 'caughtSeen'
+/** The saved row goes on the next prompt, or after this long (D39). */
+const CAUGHT_FOR = 120_000
+let caughtShown = 0
 /** Leads a band kept in state from before the copy change (0.1.4). */
 const OLD_LEAD: Record<string, string> = { 'Caught from this chat': 'from this chat', 'Since last time': 'since your last session' }
 
@@ -66,6 +69,8 @@ async function showCaught($: EngineInterface, lead: string, since: string, sessi
   const r = (await call($, '/api/caught', { since, session })) as { caught: CaughtItem[] } | null
   if (!r || r.caught.length === 0) return false
   await update($, caught, () => ({ lead, items: r.caught }))
+  const shown = ++caughtShown
+  void $.clock.sleep(CAUGHT_FOR).then(() => (shown === caughtShown ? update($, caught, () => null) : undefined))
   return true
 }
 
@@ -574,6 +579,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     if (e.isMeta || e.origin.kind !== 'composer') return next(e)
     if ((await read($, here)) !== null) await update($, here, () => null)
+    if ((await read($, caught)) !== null) await update($, caught, () => null)
     if (e.command || e.text.trim().startsWith('/')) return next(e)
     lastPrompt = e.text
     const m = (await call($, '/api/context', { text: e.text, skip: [...pointed] })) as Match | null
