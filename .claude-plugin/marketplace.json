@@ -16,8 +16,8 @@
       "category": "Productivity",
       "source": {
         "source": "archive",
-        "url": "https://github.com/scintle/scintle/releases/download/v0.1.12/scintle-0.1.12.zip",
-        "sha256": "5994427c07024e81cf174562bd7eedc12fd1b23ece973f844323dcd4ee271c7b"
+        "url": "https://github.com/scintle/scintle/releases/download/v0.1.13/scintle-0.1.13.zip",
+        "sha256": "69e8e3d2c555d315345339032f9134d2301a2fa31eb46c9d5cf4b84bfb726f00"
       },
       "homepage": "https://scintle.github.io/scintle/"
     }
