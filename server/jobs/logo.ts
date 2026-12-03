@@ -9,7 +9,7 @@ import { writeAtomic } from '../lib/files.ts';
 import { callModel } from '../lib/model.ts';
 import { redactFully } from '../lib/text.ts';
 import type { Db } from '../store/db.ts';
-import { callsToday, consented, DAILY_CALL_CAP, recordCall } from '../store/upkeep.ts';
+import { consented, reserveCalls, settleCall } from '../store/upkeep.ts';
 
 export const SCHEMA = {
   type: 'object',
@@ -68,11 +68,13 @@ export function cleanSvg(svg: string): string | undefined {
 export const drawnLogoPath = (dir: string, ideaId: string): string => join(dir, 'logos', `${ideaId}.svg`);
 
 export async function drawLogo(db: Db, dir: string, ideaId: string): Promise<boolean> {
-  if (!consented(db) || callsToday(db) >= DAILY_CALL_CAP) return false;
+  if (!consented(db)) return false;
   const idea = db.prepare('SELECT title, problem FROM ideas WHERE id = ?').get(ideaId) as { title: string; problem: string } | undefined;
   if (idea === undefined) return false;
+  const [slot] = reserveCalls(db, 'logo') ?? [];
+  if (slot === undefined) return false;
   const reply = await callModel<{ svg: string; idea: string }>(redactFully(brief(idea.title, idea.problem, logoColour(ideaId))), SCHEMA, { timeoutMs: 120_000 });
-  recordCall(db, 'logo', reply);
+  settleCall(db, slot, reply);
   if ('error' in reply) return false;
   const svg = cleanSvg(reply.output.svg);
   if (svg === undefined) return false;

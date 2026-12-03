@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+## 0.1.13
+
 - The "✦ Scintle saved …" row above the prompt goes away on your next prompt, or after 2 minutes. Everything it names stays on the board.
+- The daily cap of model calls holds when actions overlap. Each call takes its place under the cap before it's sent, so two ⌘K questions at once, or an Ask during Research, can't go past it. Research holds all three of its calls while it runs and gives back any it doesn't send. Thanks again to [karanb192](https://github.com/karanb192).
+- The privacy page now says what your yes to reading covers: reading and logos. ⌘K and Research run only when you start them, and a Research already running finishes.
 
 ## 0.1.12
 

@@ -24,13 +24,15 @@ Beside it: the logos drawn for your ideas, research reports you asked for, the s
 
 ## What it sends
 
-- **To your own `claude` command.** Scintle runs `claude -p` with your login, so text goes to Anthropic under your account, exactly as when you chat. At most 200 calls a day by default, counting every call below, including the ones you start. It does this to:
+- **To your own `claude` command.** Scintle runs `claude -p` with your login, so text goes to Anthropic under your account, exactly as when you chat. At most 200 calls a day by default, counting every call below, including the ones you start. Each call takes its place under the limit before it's sent, so actions running at the same time can't go past it. It does this to:
   - read your sessions and documents into ideas, after you say yes;
   - draw a logo for an idea, after you say yes;
-  - answer a question you type in ⌘K;
+  - answer a question you type in ⌘K, when you ask;
   - research an idea, when you press **Research**.
 
-  These calls have no tools, none of your MCP servers, settings or hooks, and can't ask for more. Saying no stops reading before the next call.
+  Your yes covers the first two. Saying no stops them before the next call. ⌘K and **Research** run only when you start them, whether reading is on or off, and a Research already running finishes its calls.
+
+  These calls get none of your MCP servers, settings or hooks, and can't ask for more. Only Research's search and reading steps get a tool, the one each step needs (below); every other call has none.
 - **Into your own Claude chats, through the companion.** When a prompt names one of your ideas, Scintle adds one line to it: the idea's name and ID, and that Claude can look up its history. If Claude does, the history becomes part of that chat, which goes to Anthropic like the rest of it. Nothing is added for a name mentioned only in a path or a quote. Turn it off with `/scintle companion off`.
 - **To the web, only when you press Research.** Research makes three calls, so the one that reads pages never sees your idea:
   1. A web search, with the idea's brief. Search words come from your idea.

@@ -9,7 +9,9 @@ export const DAILY_CALL_CAP = Number(process.env['SCINTLE_DAILY_CALLS'] ?? 200);
 
 type CallResult = { error: string } | { inputTokens: number; outputTokens: number; durationMs: number };
 
-export function recordCall(db: Db, kind: 'extract' | 'research' | 'ask' | 'logo', r: CallResult): void {
+type CallKind = 'extract' | 'research' | 'ask' | 'logo';
+
+export function recordCall(db: Db, kind: CallKind, r: CallResult): void {
   const ok = !('error' in r);
   db.prepare('INSERT INTO calls (ts, kind, ok, input_tokens, output_tokens, duration_ms) VALUES (?, ?, ?, ?, ?, ?)')
     .run(new Date().toISOString(), kind, ok ? 1 : 0, ok ? r.inputTokens : 0, ok ? r.outputTokens : 0, ok ? r.durationMs : 0);
@@ -22,6 +24,33 @@ export function usageToday(db: Db): { calls: number; inputTokens: number; output
   const r = db.prepare('SELECT COUNT(*) AS n, SUM(input_tokens) AS i, SUM(output_tokens) AS o, SUM(duration_ms) AS d FROM calls WHERE ts >= ?')
     .get(midnight.toISOString()) as { n: number; i: number | null; o: number | null; d: number | null };
   return { calls: r.n, inputTokens: r.i ?? 0, outputTokens: r.o ?? 0, minutes: Math.round((r.d ?? 0) / 6000) / 10 };
+}
+
+/**
+ * Claim `n` of today's calls before sending any of them, so actions that overlap can't pass the cap together
+ * (karanb192/awesome-claude-code-mods#598). Check and claim happen in one write transaction. A claimed call
+ * counts as sent until settled; release the ones you end up not sending.
+ */
+export function reserveCalls(db: Db, kind: CallKind, n = 1): number[] | undefined {
+  return transact(db, () => {
+    if (callsLeft(db) < n) return undefined;
+    const ts = new Date().toISOString();
+    const insert = db.prepare('INSERT INTO calls (ts, kind, ok) VALUES (?, ?, 0)');
+    return Array.from({ length: n }, () => Number(insert.run(ts, kind).lastInsertRowid));
+  });
+}
+
+/** Record how a claimed call went. */
+export function settleCall(db: Db, id: number, r: CallResult): void {
+  const ok = !('error' in r);
+  db.prepare('UPDATE calls SET ok = ?, input_tokens = ?, output_tokens = ?, duration_ms = ? WHERE id = ?')
+    .run(ok ? 1 : 0, ok ? r.inputTokens : 0, ok ? r.outputTokens : 0, ok ? r.durationMs : 0, id);
+}
+
+/** Give back claimed calls that were never sent. */
+export function releaseCalls(db: Db, ids: readonly number[]): void {
+  const del = db.prepare('DELETE FROM calls WHERE id = ?');
+  for (const id of ids) del.run(id);
 }
 
 /** Calls since local midnight. */

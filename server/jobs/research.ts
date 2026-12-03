@@ -13,7 +13,7 @@ import { redactFully } from '../lib/text.ts';
 import { buildBrief } from '../brief.ts';
 import type { Db } from '../store/db.ts';
 import { addEvent } from '../store/ledger.ts';
-import { CAP_REACHED, callsLeft, recordCall } from '../store/upkeep.ts';
+import { CAP_REACHED, releaseCalls, reserveCalls, settleCall } from '../store/upkeep.ts';
 
 const MAX_SOURCES = 8;
 
@@ -91,31 +91,37 @@ export function startResearch(db: Db, dir: string, ideaId: string, changed: () =
     db.prepare("UPDATE jobs SET status = 'failed', finished_at = ?, error = ? WHERE id = ?").run(new Date().toISOString(), error, job);
     changed();
   };
+  // Ending early gives back the calls claimed for the steps that won't run.
+  const stop = (error: string, unsent: number[]): void => {
+    releaseCalls(db, unsent);
+    fail(error);
+  };
 
-  // Research is three calls; it starts only when all three fit under today's cap (privacy page: every call counts).
-  if (callsLeft(db) < CALLS) {
+  // Research is three calls. All three are claimed before the first is sent, so it starts only when they fit
+  // under today's cap and nothing running beside it can take them (privacy page: every call counts).
+  const slots = reserveCalls(db, 'research', CALLS);
+  if (slots === undefined) {
     fail(CAP_REACHED);
     return job;
   }
+  const [s1, s2, s3] = slots as [number, number, number];
 
   void (async () => {
     const context = redactFully(brief.body);
     const found = await callModel<{ urls: string[] }>(`${SEARCH_ASK}\n\n${context}`, SEARCH_SCHEMA, { grant: SEARCH, timeoutMs: 8 * 60_000 });
-    recordCall(db, 'research', found);
-    if ('error' in found) return fail(found.error);
+    settleCall(db, s1, found);
+    if ('error' in found) return stop(found.error, [s2, s3]);
     const { urls, grant } = sourcesToRead(found.output.urls, searchedUrls(found.toolResults));
-    if (urls.length === 0) return fail('the search found no pages to read');
-    if (callsLeft(db) < 1) return fail(CAP_REACHED);
+    if (urls.length === 0) return stop('the search found no pages to read', [s2, s3]);
 
     const read = await callModel<{ notes: { url: string; notes: string }[] }>(`${READ_ASK}\n\n${urls.join('\n')}`, READ_SCHEMA, { grant, timeoutMs: 8 * 60_000 });
-    recordCall(db, 'research', read);
-    if ('error' in read) return fail(read.error);
-    if (callsLeft(db) < 1) return fail(CAP_REACHED);
+    settleCall(db, s2, read);
+    if ('error' in read) return stop(read.error, [s3]);
     const notes = read.output.notes.filter((n) => urls.includes(n.url)).map((n) => `## ${n.url}\n${n.notes}`).join('\n\n');
 
     // Web text can hold emails and the like; redacted, so the no-tools call passes the redaction gate.
     const written = await callModel<{ summary: string; report: string }>(redactFully(`${WRITE_ASK}\n\n${context}\n\n# Source notes\n\n${notes}`), WRITE_SCHEMA, { timeoutMs: 6 * 60_000 });
-    recordCall(db, 'research', written);
+    settleCall(db, s3, written);
     if ('error' in written) return fail(written.error);
     const finished = new Date().toISOString();
     const path = join(dir, 'research', `${ideaId}-${started.replace(/[:.]/g, '-')}.md`);

@@ -6,7 +6,7 @@
 
 import type { Db } from '../store/db.ts';
 import { callModel, type ModelReply } from '../lib/model.ts';
-import { callsToday, consented, DAILY_CALL_CAP, recordCall } from '../store/upkeep.ts';
+import { callsToday, consented, DAILY_CALL_CAP, reserveCalls, settleCall } from '../store/upkeep.ts';
 import { applyExtraction } from './apply.ts';
 import { buildPrompt } from './prompt.ts';
 import { EXTRACTION_SCHEMA, sanitize } from './schema.ts';
@@ -47,14 +47,16 @@ export async function extractAll(
       summary.revoked = true;
       return summary;
     }
-    if (callsToday(db) >= DAILY_CALL_CAP) {
+    // A real call claims its slot before it is sent, so an Ask or Research running beside it can't pass the cap too.
+    const slot = opts.call === undefined ? reserveCalls(db, 'extract')?.[0] : callsToday(db) < DAILY_CALL_CAP ? 0 : undefined;
+    if (slot === undefined) {
       summary.stopped = `daily cap of ${DAILY_CALL_CAP} model calls reached; resumes tomorrow`;
       return summary;
     }
     const project = (db.prepare('SELECT project FROM sessions WHERE id = ?').get(id) as { project: string | null } | undefined)?.project ?? null;
     summary.calls++;
     const reply = await call(buildPrompt(db, project, seg, id), EXTRACTION_SCHEMA);
-    if (opts.call === undefined) recordCall(db, 'extract', reply);
+    if (opts.call === undefined) settleCall(db, slot, reply);
     let r: SegmentRun;
     if ('error' in reply) {
       failed.add(id);
